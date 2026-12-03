@@ -29,7 +29,10 @@ export const CompanyDashboard: React.FC = () => {
   const canCriarObra =
     user?.capabilities?.criarObra === true || isGestor;
   const canReordenarObras =
-    (user?.capabilities?.editarObra === true || isGestor) && (obras?.length || 0) > 1;
+    (user?.capabilities?.editarObra === true ||
+      user?.capabilities?.criarObra === true ||
+      isGestor) &&
+    (obras?.length || 0) > 1;
   const temMateriais = (empresa?.modulos || []).some((m) => m.slug === 'MATERIAIS');
   const podeVerRh =
     canManageUsers ||
@@ -113,29 +116,39 @@ export const CompanyDashboard: React.FC = () => {
     void persistirOrdem(proxima);
   };
 
-  const botoesOrdemObra = (obra: Obra, posicao: number) => {
+  const botoesOrdemObra = (obra: Obra, posicao: number, variante: 'inline' | 'overlay' = 'inline') => {
     if (!canReordenarObras) return null;
+    const overlay = variante === 'overlay';
+    const btn =
+      'min-h-9 min-w-9 flex items-center justify-center touch-manipulation text-gray-700 hover:text-lunardeli-red hover:bg-red-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gray-700';
     return (
-      <div className="flex flex-col shrink-0">
+      <div
+        className={
+          overlay
+            ? 'absolute top-3 right-3 z-10 flex flex-col overflow-hidden rounded-lg border border-white/80 bg-white shadow-md'
+            : 'flex flex-col shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm'
+        }
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           disabled={posicao === 0 || salvandoOrdem}
           onClick={(e) => { e.stopPropagation(); moverObra(obra.id, -1); }}
-          className="p-0.5 text-gray-500 hover:text-lunardeli-red disabled:opacity-25"
+          className={btn}
           aria-label="Subir obra"
           title="Subir"
         >
-          <ChevronUp size={16} />
+          <ChevronUp size={18} />
         </button>
         <button
           type="button"
           disabled={posicao === filteredObras.length - 1 || salvandoOrdem}
           onClick={(e) => { e.stopPropagation(); moverObra(obra.id, 1); }}
-          className="p-0.5 text-gray-500 hover:text-lunardeli-red disabled:opacity-25"
+          className={`${btn} border-t border-gray-200`}
           aria-label="Descer obra"
           title="Descer"
         >
-          <ChevronDown size={16} />
+          <ChevronDown size={18} />
         </button>
       </div>
     );
@@ -533,7 +546,9 @@ export const CompanyDashboard: React.FC = () => {
                 <h2 className="text-2xl font-bold text-gray-800">Suas Obras</h2>
                 <p className="text-gray-500 text-sm mt-1">Selecione um canteiro de obras para acessar seus módulos e RDOs.</p>
                 {canReordenarObras && (
-                  <p className="text-gray-400 text-xs mt-1">Use as setas{viewMode === 'list' ? ' ou arraste' : ''} para agrupar obras, por exemplo todos os canteiros do Naval juntos.</p>
+                  <p className="text-gray-500 text-xs mt-1">
+                    Use as setas em cada obra para mudar a sequência{viewMode === 'list' ? ' — no modo lista também dá para arrastar' : ''}.
+                  </p>
                 )}
             </div>
             {canCriarObra && (
@@ -680,12 +695,12 @@ export const CompanyDashboard: React.FC = () => {
                   >
                     {obra.status || 'ATIVA'}
                   </div>
+                  {botoesOrdemObra(obra, posicao, 'overlay')}
                 </div>
 
                 <div className="p-5 flex-1 flex flex-col">
                   <div className="flex items-start gap-2">
                     <h3 className="text-lg font-bold text-gray-800 mb-2 truncate flex-1 min-w-0">{obra.nome}</h3>
-                    {botoesOrdemObra(obra, posicao)}
                   </div>
                   {obra.endereco && (
                     <div className="flex items-start text-gray-500 text-sm mb-4">
@@ -728,13 +743,13 @@ export const CompanyDashboard: React.FC = () => {
                   >
                     {obra.status || 'ATIVA'}
                   </div>
+                  {botoesOrdemObra(obra, posicao, 'overlay')}
                 </div>
 
                 <div className="p-3.5 flex-1 flex flex-col justify-between">
                   <div>
                     <div className="flex items-start gap-1">
                       <h3 className="text-sm font-bold text-gray-800 truncate mb-1 flex-1 min-w-0" title={obra.nome}>{obra.nome}</h3>
-                      {botoesOrdemObra(obra, posicao)}
                     </div>
                     {obra.endereco ? (
                       <p className="text-xs text-gray-500 flex items-center gap-1 mb-3 truncate" title={obra.endereco}>
@@ -777,7 +792,7 @@ export const CompanyDashboard: React.FC = () => {
                 <div className="flex items-center gap-3.5 min-w-0 flex-1">
                   {canReordenarObras && (
                     <span
-                      className="hidden sm:flex text-gray-400 cursor-grab active:cursor-grabbing shrink-0"
+                      className="flex text-gray-400 cursor-grab active:cursor-grabbing shrink-0"
                       title="Arrastar para reordenar"
                       draggable
                       onDragStart={(e) => {
