@@ -7,6 +7,7 @@ import { mergePermissoesObra, podeReceberAprovacao } from '../../core/capabiliti
 import { mesclarOrdemObras } from './ordem-obras';
 import {
   idsDuplicatasVaziasParaExcluir,
+  nomesSaoVersaoCurtaOuLonga,
   normalizarNomeObra,
 } from './nome-obra';
 
@@ -179,7 +180,7 @@ export class ObraService implements OnModuleInit {
   async criarObra(
     empresaId: string,
     usuarioId: string,
-    data: { nome: string; endereco?: string },
+    data: { nome: string; endereco?: string; confirmarNomeParecido?: boolean },
   ) {
     const empresa = await this.prisma.empresa.findUnique({
       where: { id: empresaId },
@@ -210,10 +211,11 @@ export class ObraService implements OnModuleInit {
     // 1. Garante que o perfil ENGENHEIRO existe (FORA da transação para não abortar em caso de erro de constraint)
     const perfil = await this.ensurePerfil('ENGENHEIRO');
 
-    // 2. Toque duplo / acento diferente ("Condominio" vs "Condomínio") criava duas obras.
-    const chave = `${empresaId}|${nomeNormalizado}`;
+    // 2. Toque duplo, acento, ou nome curto vs longo ("Gramado" / "Gramado Fiori").
+    // Trava a empresa inteira: o lock por nome deixava "gramado" e "gramado fiori" passarem juntos.
+    const chaveEmpresa = `obra-create:${empresaId}`;
     return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chave}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveEmpresa}))`;
       const vivas = await tx.obra.findMany({
         where: { empresaId, deletedAt: null },
         select: { id: true, nome: true },
@@ -223,6 +225,14 @@ export class ObraService implements OnModuleInit {
       );
       if (existente) {
         return tx.obra.findUniqueOrThrow({ where: { id: existente.id } });
+      }
+      const parecida = vivas.find((obra) =>
+        nomesSaoVersaoCurtaOuLonga(obra.nome, nome),
+      );
+      if (parecida && !data.confirmarNomeParecido) {
+        throw new BadRequestException(
+          `Já existe a obra «${parecida.nome}». «${nome}» parece a mesma (nome mais curto ou mais longo). Abra a existente. Se for outro canteiro, confirme o cadastro.`,
+        );
       }
 
       const agg = await tx.obra.aggregate({
@@ -373,7 +383,9 @@ export class ObraService implements OnModuleInit {
         select: { nome: true },
       });
       const colisao = irmas.find(
-        (outra) => normalizarNomeObra(outra.nome) === nomeNormalizado,
+        (outra) =>
+          normalizarNomeObra(outra.nome) === nomeNormalizado ||
+          nomesSaoVersaoCurtaOuLonga(outra.nome, nome),
       );
       if (colisao) {
         throw new BadRequestException(

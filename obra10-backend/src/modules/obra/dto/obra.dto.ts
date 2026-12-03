@@ -1,6 +1,7 @@
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsObject,
   IsOptional,
@@ -18,6 +19,10 @@ export class CreateObraDto {
   @IsString()
   @IsOptional()
   endereco?: string;
+
+  @IsBoolean({ message: 'confirmarNomeParecido deve ser verdadeiro ou falso.' })
+  @IsOptional()
+  confirmarNomeParecido?: boolean;
 }
 
 export class EditObraDto {

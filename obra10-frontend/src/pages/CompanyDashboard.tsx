@@ -3,7 +3,7 @@ import { useAuth, type Obra } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { HardHat, LogOut, Upload, Building2, MapPin, Loader2, Plus, Edit2, Users, AlertTriangle, DollarSign, ExternalLink, User, Boxes, Search, LayoutGrid, Grid, List, Headphones, FileText, Menu, X, ChevronUp, ChevronDown, GripVertical, Package } from 'lucide-react';
 import { inserirObraAntesDe, moverObraNaLista } from '../utils/ordenarObras';
-import { normalizarNomeObra, obraComMesmoNome } from '../utils/nomeObra';
+import { agruparObrasNomeParecido, obraComMesmoNome, obraComNomeParecido } from '../utils/nomeObra';
 import api from '../services/api';
 import { getImageUrl } from '../utils/image';
 import {
@@ -13,7 +13,7 @@ import {
 } from '../utils/documentoFiscal';
 
 export const CompanyDashboard: React.FC = () => {
-  const { user, empresa, obras, logout, setObraAtiva, updateEmpresaLogo, updateUserPhoto, reorderObras } = useAuth();
+  const { user, empresa, obras, logout, setObraAtiva, updateEmpresaLogo, updateUserPhoto, reorderObras, fetchSession } = useAuth();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -40,6 +40,7 @@ export const CompanyDashboard: React.FC = () => {
   const [showNovoModal, setShowNovoModal] = useState(false);
   const [novaObra, setNovaObra] = useState({ nome: '', endereco: '' });
   const [loadingCriar, setLoadingCriar] = useState(false);
+  const [confirmarNomeParecido, setConfirmarNomeParecido] = useState(false);
   const criandoObra = useRef(false);
 
   // Filtros e Modos de Visualização das Obras
@@ -69,17 +70,10 @@ export const CompanyDashboard: React.FC = () => {
     });
   }, [obras, searchQuery, statusFilter]);
 
-  const obrasComNomeParecido = useMemo(() => {
-    const grupos = new Map<string, Obra[]>();
-    for (const obra of obras || []) {
-      const chave = normalizarNomeObra(obra.nome);
-      if (!chave) continue;
-      const grupo = grupos.get(chave);
-      if (grupo) grupo.push(obra);
-      else grupos.set(chave, [obra]);
-    }
-    return [...grupos.values()].filter((grupo) => grupo.length > 1);
-  }, [obras]);
+  const obrasComNomeParecido = useMemo(
+    () => agruparObrasNomeParecido(obras || []),
+    [obras],
+  );
 
   const [salvandoOrdem, setSalvandoOrdem] = useState(false);
   const [obraArrastando, setObraArrastando] = useState<string | null>(null);
@@ -176,12 +170,34 @@ export const CompanyDashboard: React.FC = () => {
       );
       return;
     }
+    const parecida = obraComNomeParecido(obras || [], novaObra.nome);
+    if (parecida && !confirmarNomeParecido) {
+      alert(
+        `Já existe a obra «${parecida.nome}», que parece a mesma (nome mais curto ou mais longo). Abra essa, ou marque no formulário se for outro canteiro.`,
+      );
+      return;
+    }
     criandoObra.current = true;
     setLoadingCriar(true);
     try {
-      await api.post('/obras', novaObra);
+      await api.post(
+        '/obras',
+        { ...novaObra, confirmarNomeParecido: Boolean(parecida) },
+        { timeout: 45000 },
+      );
       window.location.reload();
-    } catch(e: any) {
+    } catch (e: any) {
+      const timeout =
+        e?.code === 'ECONNABORTED' || String(e?.message || '').includes('timeout');
+      if (timeout) {
+        try {
+          await fetchSession();
+        } catch {
+          /* a recarga abaixo mostra o estado atual */
+        }
+        window.location.reload();
+        return;
+      }
       criandoObra.current = false;
       alert('Erro ao criar obra: ' + (e?.response?.data?.message || e.message));
       setLoadingCriar(false);
@@ -537,7 +553,7 @@ export const CompanyDashboard: React.FC = () => {
                 )}
             </div>
             {canCriarObra && (
-              <button onClick={() => setShowNovoModal(true)} className="px-3 md:px-4 py-2.5 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 active:bg-red-800 flex items-center gap-1.5 md:gap-2 text-sm shrink-0">
+              <button onClick={() => { setConfirmarNomeParecido(false); setShowNovoModal(true); }} className="px-3 md:px-4 py-2.5 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 active:bg-red-800 flex items-center gap-1.5 md:gap-2 text-sm shrink-0">
                 <Plus size={18} /> <span className="hidden sm:inline">Nova </span>Obra
               </button>
             )}
@@ -629,7 +645,7 @@ export const CompanyDashboard: React.FC = () => {
 
         {obrasComNomeParecido.length > 0 && (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Há obras com o mesmo nome (acento não conta). A duplicata vazia some ao atualizar; se as duas tiverem conteúdo, exclua a errada em Configurações.
+            Há obras com nome igual ou quase igual (acento, ou versão curta/longa tipo Gramado e Gramado Fiori). A duplicata vazia some ao atualizar; se as duas tiverem conteúdo, exclua a errada em Configurações.
             <ul className="mt-2 list-disc pl-5 space-y-1">
               {obrasComNomeParecido.map((grupo) => (
                 <li key={grupo.map((o) => o.id).join('-')}>
@@ -841,10 +857,33 @@ export const CompanyDashboard: React.FC = () => {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">Nome da Obra *</label>
-                <input value={novaObra.nome} onChange={e => setNovaObra({...novaObra, nome: e.target.value})} className="w-full px-3 py-2 border rounded-lg focus:ring-red-500 focus:border-red-500 outline-none" placeholder="Ex: Residencial Lumière" />
-                {obraComMesmoNome(obras || [], novaObra.nome) && (
+                <input
+                  value={novaObra.nome}
+                  onChange={(e) => {
+                    setNovaObra({ ...novaObra, nome: e.target.value });
+                    setConfirmarNomeParecido(false);
+                  }}
+                  className="w-full px-3 py-2 border rounded-lg focus:ring-red-500 focus:border-red-500 outline-none"
+                  placeholder="Ex: Residencial Lumière"
+                />
+                {obraComMesmoNome(obras || [], novaObra.nome) ? (
                   <p className="text-xs text-amber-700 mt-1">Já existe uma obra com este nome. Não cadastre outra.</p>
-                )}
+                ) : obraComNomeParecido(obras || [], novaObra.nome) ? (
+                  <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 space-y-2">
+                    <p>
+                      Já existe «{obraComNomeParecido(obras || [], novaObra.nome)?.nome}», que parece a mesma obra (nome mais curto ou mais longo).
+                    </p>
+                    <label className="flex items-start gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={confirmarNomeParecido}
+                        onChange={(e) => setConfirmarNomeParecido(e.target.checked)}
+                      />
+                      É outro canteiro, criar mesmo assim
+                    </label>
+                  </div>
+                ) : null}
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">Endereço (opcional)</label>
@@ -853,7 +892,17 @@ export const CompanyDashboard: React.FC = () => {
             </div>
             <div className="flex gap-3 justify-end mt-6">
               <button onClick={() => setShowNovoModal(false)} className="px-4 py-2 text-gray-600 font-semibold hover:bg-gray-100 rounded-lg">Cancelar</button>
-              <button onClick={handleCriarObra} disabled={loadingCriar} className="px-4 py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 flex items-center gap-2">
+              <button
+                onClick={handleCriarObra}
+                disabled={
+                  loadingCriar ||
+                  !!obraComMesmoNome(obras || [], novaObra.nome) ||
+                  (!!obraComNomeParecido(obras || [], novaObra.nome) &&
+                    !obraComMesmoNome(obras || [], novaObra.nome) &&
+                    !confirmarNomeParecido)
+                }
+                className="px-4 py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 disabled:bg-gray-300 disabled:text-gray-500 flex items-center gap-2"
+              >
                 {loadingCriar ? <Loader2 size={16} className="animate-spin" /> : null} Salvar Obra
               </button>
             </div>

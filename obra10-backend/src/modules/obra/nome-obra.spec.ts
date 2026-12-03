@@ -1,5 +1,6 @@
 import {
   idsDuplicatasVaziasParaExcluir,
+  nomesSaoVersaoCurtaOuLonga,
   normalizarNomeObra,
   type ObraDuplicata,
 } from './nome-obra';
@@ -94,5 +95,59 @@ describe('idsDuplicatasVaziasParaExcluir', () => {
       obra({ id: 'b', nome: 'Bosque Azul', anexos: 1 }),
     ]);
     expect(ids).toEqual([]);
+  });
+
+  it('apaga Gramado vazia quando já existe Gramado Fiori com RDO', () => {
+    const ids = idsDuplicatasVaziasParaExcluir([
+      obra({
+        id: 'fiori',
+        nome: 'Condomínio gramado fiori',
+        rdos: 3,
+      }),
+      obra({
+        id: 'curta',
+        nome: 'Condomínio gramado',
+      }),
+    ]);
+    expect(ids).toEqual(['curta']);
+  });
+
+  it('se as duas versões curta/longa estão vazias, fica o nome mais completo', () => {
+    const ids = idsDuplicatasVaziasParaExcluir([
+      obra({
+        id: 'curta',
+        nome: 'Condomínio gramado',
+        createdAt: new Date('2026-12-03T09:00:00.000Z'),
+      }),
+      obra({
+        id: 'fiori',
+        nome: 'Condomínio gramado fiori',
+        createdAt: new Date('2026-12-03T09:05:00.000Z'),
+      }),
+    ]);
+    expect(ids).toEqual(['curta']);
+  });
+
+  it('não junta Bloco A com Bloco A2', () => {
+    const ids = idsDuplicatasVaziasParaExcluir([
+      obra({ id: 'a', nome: 'Bloco A', rdos: 1 }),
+      obra({ id: 'a2', nome: 'Bloco A2' }),
+    ]);
+    expect(ids).toEqual([]);
+  });
+});
+
+describe('nomesSaoVersaoCurtaOuLonga', () => {
+  it('reconhece Condomínio gramado e Condomínio gramado fiori', () => {
+    expect(
+      nomesSaoVersaoCurtaOuLonga(
+        'Condomínio gramado',
+        'Condomínio gramado fiori',
+      ),
+    ).toBe(true);
+  });
+
+  it('não trata Bloco A e Bloco A2 como o mesmo canteiro', () => {
+    expect(nomesSaoVersaoCurtaOuLonga('Bloco A', 'Bloco A2')).toBe(false);
   });
 });
