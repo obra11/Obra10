@@ -286,9 +286,9 @@ export const CompanyDashboard: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-lunardeli-gray">
-      {/* Header Construtora */}
-      <header className="sticky top-0 z-40 bg-white shadow-sm border-b border-gray-200">
+    <div className="h-dvh flex flex-col bg-lunardeli-gray overflow-hidden">
+      {/* Header Construtora — fora da área que rola, senão o sticky falha no celular/PWA */}
+      <header className="shrink-0 z-40 bg-white shadow-sm border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3 min-w-0 overflow-hidden">
           <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 overflow-hidden">
             <div className="relative shrink-0">
@@ -503,6 +503,7 @@ export const CompanyDashboard: React.FC = () => {
       )}
 
       {/* Main Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {(podeVerRh || temMateriais || canManageUsers) && (
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-8">
@@ -847,6 +848,7 @@ export const CompanyDashboard: React.FC = () => {
           </div>
         )}
       </main>
+      </div>
 
       {/* Modal Nova Obra */}
       {showNovoModal && (
