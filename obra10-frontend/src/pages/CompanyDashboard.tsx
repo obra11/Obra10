@@ -289,8 +289,8 @@ export const CompanyDashboard: React.FC = () => {
     <div className="h-dvh flex flex-col bg-lunardeli-gray overflow-hidden">
       {/* Header Construtora — fora da área que rola, senão o sticky falha no celular/PWA */}
       <header className="shrink-0 z-40 bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3 min-w-0 overflow-hidden">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 overflow-hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 md:min-h-20 py-2 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
             <div className="relative shrink-0">
               {canManageEmpresa ? (
                 <label title="Alterar Logotipo da Empresa" className="relative cursor-pointer group flex items-center justify-center h-12 w-12 sm:w-auto sm:max-w-[150px] rounded overflow-hidden transition-all hover:ring-2 hover:ring-lunardeli-red shrink-0">
@@ -326,9 +326,11 @@ export const CompanyDashboard: React.FC = () => {
               )}
             </div>
             
-            <div className="border-l pl-3 sm:pl-4 border-gray-200 min-w-0 flex-1 overflow-hidden">
-              <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-                <h1 className="text-base md:text-xl font-bold text-lunardeli-dark truncate min-w-0 flex-1" title={empresa?.nomeFantasia || empresa?.razaoSocial || ''}>{empresa?.nomeFantasia || empresa?.razaoSocial}</h1>
+            <div className="border-l pl-3 sm:pl-4 border-gray-200 min-w-0 flex-1">
+              <div className="flex items-start gap-2">
+                <h1 className="text-base md:text-xl font-bold text-lunardeli-dark leading-tight break-words">
+                  {empresa?.nomeFantasia || empresa?.razaoSocial}
+                </h1>
                 {canManageEmpresa && (
                   <button onClick={() => { 
                     setEmpresaEdit({ 
@@ -345,15 +347,14 @@ export const CompanyDashboard: React.FC = () => {
                       estado: empresa?.estado || ''
                     }); 
                     setShowEditEmpresaModal(true); 
-                  }} className="text-gray-400 hover:text-lunardeli-red transition-colors shrink-0" title="Editar Empresa">
+                  }} className="text-gray-400 hover:text-lunardeli-red transition-colors shrink-0 mt-0.5" title="Editar Empresa">
                     <Edit2 size={16} />
                   </button>
                 )}
               </div>
-              {/* Active Cupom Badge */}
               {empresa?.cupons && empresa.cupons.find((c: any) => c.ativo)?.cupom && (
                 <div className="mt-0.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-green-700 bg-green-100 border border-green-200 rounded px-1.5 py-0.5" title="Cupom de Desconto Ativo">
+                  <span className="inline-block whitespace-nowrap text-[10px] font-bold uppercase tracking-wider text-green-700 bg-green-100 border border-green-200 rounded px-1.5 py-0.5" title="Cupom de Desconto Ativo">
                     Cupom: {empresa.cupons.find((c: any) => c.ativo).cupom.codigo}
                   </span>
                 </div>
@@ -361,14 +362,7 @@ export const CompanyDashboard: React.FC = () => {
             </div>
           </div>
           
-          <div className="flex items-center gap-2 md:gap-6 shrink-0">
-            
-            {/* User Profile Area */}
-            <div className="flex items-center gap-2 sm:gap-3 md:mr-4 md:border-r md:pr-4 border-gray-200 min-w-0">
-              <div className="text-right hidden sm:block min-w-0 max-w-[7.5rem] md:max-w-[10rem] lg:max-w-[12rem]">
-                 <p className="text-sm font-bold text-gray-800 leading-tight truncate" title={user?.nome}>{user?.nome}</p>
-                 <p className="text-[10px] uppercase font-bold text-gray-400 tracking-wider truncate">{user?.perfilGlobal}</p>
-              </div>
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <label title="Alterar Foto de Perfil" className="relative cursor-pointer group flex items-center justify-center w-10 h-10 rounded-full overflow-hidden bg-gray-100 border border-gray-300 transition-all hover:border-lunardeli-red shadow-sm shrink-0">
                 {uploadingUserPhoto ? (
                   <Loader2 className="animate-spin text-lunardeli-red" size={16} />
@@ -391,44 +385,33 @@ export const CompanyDashboard: React.FC = () => {
                 )}
                 <input type="file" className="hidden" accept="image/*" onChange={handleUserPhotoUpload} />
               </label>
-            </div>
-            <div className="hidden lg:flex items-center gap-6">
-              {opcoesConta.filter((opcao) => opcao.visible).map((opcao) => (
-                <button
-                  key={opcao.label}
-                  onClick={opcao.onClick}
-                  className="text-gray-500 flex items-center hover:text-lunardeli-red font-semibold transition-colors"
-                  title={opcao.label}
-                >
-                  <opcao.icon size={18} className="mr-0 xl:mr-2 shrink-0" />
-                  <span className="hidden xl:inline">{opcao.label}</span>
-                </button>
-              ))}
-            </div>
             <button
               type="button"
               onClick={() => setMenuContaAberto(true)}
-              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-gray-700 active:bg-gray-100"
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-gray-700 active:bg-gray-100"
               aria-label="Abrir menu"
             >
               <Menu size={22} />
-              <span className="text-sm font-semibold">Menu</span>
+              <span className="hidden sm:inline text-sm font-semibold">Menu</span>
             </button>
           </div>
         </div>
       </header>
 
       {menuContaAberto && (
-        <div className="lg:hidden fixed inset-0 z-50">
+        <div className="fixed inset-0 z-50">
           <button
             type="button"
             aria-label="Fechar menu"
             className="absolute inset-0 bg-black/40"
             onClick={() => setMenuContaAberto(false)}
           />
-          <div className="absolute top-16 left-3 right-3 bg-white rounded-2xl shadow-2xl overflow-hidden">
+          <div className="absolute top-16 left-3 right-3 sm:left-auto sm:w-80 bg-white rounded-2xl shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-              <p className="text-sm font-bold text-lunardeli-dark">{user?.nome}</p>
+              <div className="min-w-0 pr-2">
+                <p className="text-sm font-bold text-lunardeli-dark truncate">{user?.nome}</p>
+                <p className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">{user?.perfilGlobal}</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setMenuContaAberto(false)}

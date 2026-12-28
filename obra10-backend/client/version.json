@@ -1,9 +1,9 @@
 {
-  "version": "2.9.84",
-  "buildId": "2.9.84-20261227",
+  "version": "2.9.85",
+  "buildId": "2.9.85-20261227",
   "releasedAt": "2026-12-27",
   "channel": "production",
   "name": "Obra 10",
   "forceUpdate": true,
-  "minClientVersion": "2.9.84"
+  "minClientVersion": "2.9.85"
 }
