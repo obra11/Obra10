@@ -1,12 +1,12 @@
 ﻿# ============================================
 # Obra 10 — Production Dockerfile
-# Force rebuild: 2026-12-03-obras-ordem-2.9.82
+# Force rebuild: 2026-12-27-sticky-header-2.9.83
 # ============================================
 
 # --- Build stage ---
 FROM node:22-bookworm-slim AS builder
 
-ARG OBRA10_BUILD_ID=2.9.82-20261203
+ARG OBRA10_BUILD_ID=2.9.83-20261227
 ENV OBRA10_BUILD_ID=$OBRA10_BUILD_ID
 
 # Install build tools for native modules (bcrypt)
@@ -36,7 +36,7 @@ ENV PRISMA_BUILD_PLACEHOLDER=
 # --- Production stage ---
 FROM node:22-bookworm-slim
 
-ARG OBRA10_BUILD_ID=2.9.82-20261203
+ARG OBRA10_BUILD_ID=2.9.83-20261227
 ENV OBRA10_BUILD_ID=$OBRA10_BUILD_ID
 ENV NODE_ENV=production
 

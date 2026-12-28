@@ -286,9 +286,9 @@ export const CompanyDashboard: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-lunardeli-gray overflow-x-hidden">
+    <div className="min-h-screen bg-lunardeli-gray">
       {/* Header Construtora */}
-      <header className="bg-white shadow-sm border-b border-gray-200">
+      <header className="sticky top-0 z-40 bg-white shadow-sm border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 md:h-20 flex items-center justify-between gap-3 min-w-0 overflow-hidden">
           <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 overflow-hidden">
             <div className="relative shrink-0">
