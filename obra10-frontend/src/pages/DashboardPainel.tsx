@@ -42,6 +42,36 @@ interface DashboardStats {
   };
 }
 
+interface ListaPendencias {
+  rdoId: string | null;
+  profissionais: string[];
+  grupos: GrupoPendencia[];
+}
+
+function isoLocal(data: Date) {
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  const dia = String(data.getDate()).padStart(2, '0');
+  return `${data.getFullYear()}-${mes}-${dia}`;
+}
+
+function intervaloSemana(hoje = new Date()) {
+  const deslocamento = hoje.getDay() === 0 ? 6 : hoje.getDay() - 1;
+  const de = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - deslocamento);
+  const ate = new Date(de.getFullYear(), de.getMonth(), de.getDate() + 6);
+  return { de: isoLocal(de), ate: isoLocal(ate) };
+}
+
+function intervaloMes(hoje = new Date()) {
+  const de = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  const ate = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
+  return { de: isoLocal(de), ate: isoLocal(ate) };
+}
+
+function formatarIsoBr(iso: string) {
+  const [ano, mes, dia] = iso.split('-');
+  return `${dia}/${mes}/${ano}`;
+}
+
 function nomeComparavel(valor: string) {
   return valor
     .normalize('NFD')
@@ -57,7 +87,13 @@ export const Dashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
-  const [periodoPendencia, setPeriodoPendencia] = useState<'semana' | 'mes'>('semana');
+  const mesAtual = intervaloMes();
+  const [periodoPendencia, setPeriodoPendencia] = useState<'semana' | 'mes' | 'livre'>('mes');
+  const [dePendencia, setDePendencia] = useState(mesAtual.de);
+  const [atePendencia, setAtePendencia] = useState(mesAtual.ate);
+  const [profissionalPendencia, setProfissionalPendencia] = useState('');
+  const [listaPendencias, setListaPendencias] = useState<ListaPendencias | null>(null);
+  const [carregandoPendencias, setCarregandoPendencias] = useState(false);
   const [imprimindoPendencias, setImprimindoPendencias] = useState(false);
 
   const carregarStats = async () => {
@@ -78,6 +114,46 @@ export const Dashboard: React.FC = () => {
     carregarStats();
   }, [obraAtiva?.id]);
 
+  useEffect(() => {
+    if (!obraAtiva?.id || !dePendencia || !atePendencia) return;
+    let ativo = true;
+    setCarregandoPendencias(true);
+    api
+      .get('/rdos/pendencias', {
+        params: {
+          de: dePendencia,
+          ate: atePendencia,
+          ...(profissionalPendencia ? { responsavel: profissionalPendencia } : {}),
+        },
+      })
+      .then((res) => {
+        if (!ativo) return;
+        setListaPendencias({
+          rdoId: res.data?.rdoId || null,
+          profissionais: Array.isArray(res.data?.profissionais) ? res.data.profissionais : [],
+          grupos: Array.isArray(res.data?.grupos) ? res.data.grupos : [],
+        });
+      })
+      .catch((err: any) => {
+        if (!ativo) return;
+        setListaPendencias({ rdoId: null, profissionais: [], grupos: [] });
+        setError(err?.response?.data?.message || 'Erro ao carregar atividades pendentes.');
+      })
+      .finally(() => {
+        if (ativo) setCarregandoPendencias(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [obraAtiva?.id, dePendencia, atePendencia, profissionalPendencia]);
+
+  const aplicarPeriodo = (opcao: 'semana' | 'mes') => {
+    const intervalo = opcao === 'mes' ? intervaloMes() : intervaloSemana();
+    setPeriodoPendencia(opcao);
+    setDePendencia(intervalo.de);
+    setAtePendencia(intervalo.ate);
+  };
+
   const temMateriais = (empresa?.modulos || []).some((m) => m.slug === 'MATERIAIS');
   const temRdo = (empresa?.modulos || []).some((m) => m.slug === 'RDO');
   const podeVerRh =
@@ -90,27 +166,15 @@ export const Dashboard: React.FC = () => {
 
   const imprimirPendencias = async () => {
     if (!obraAtiva?.id) return;
-    const hoje = new Date();
-    let de: Date;
-    let ate: Date;
-    if (periodoPendencia === 'mes') {
-      de = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-      ate = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
-    } else {
-      const deslocamento = hoje.getDay() === 0 ? 6 : hoje.getDay() - 1;
-      de = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - deslocamento);
-      ate = new Date(de.getFullYear(), de.getMonth(), de.getDate() + 6);
-    }
-    const iso = (data: Date) => {
-      const mes = String(data.getMonth() + 1).padStart(2, '0');
-      const dia = String(data.getDate()).padStart(2, '0');
-      return `${data.getFullYear()}-${mes}-${dia}`;
-    };
     setImprimindoPendencias(true);
     setError('');
     try {
       const res = await api.get('/rdos/pendencias/pdf', {
-        params: { de: iso(de), ate: iso(ate) },
+        params: {
+          de: dePendencia,
+          ate: atePendencia,
+          ...(profissionalPendencia ? { responsavel: profissionalPendencia } : {}),
+        },
         responseType: 'blob',
       });
       const blob = new Blob([res.data], { type: 'application/pdf' });
@@ -234,56 +298,104 @@ export const Dashboard: React.FC = () => {
             </div>
 
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-8">
-              <div className="flex items-start justify-between gap-3 mb-4">
-                <div>
-                  <h2 className="text-xl font-bold text-gray-800">Atividades pendentes</h2>
-                  {stats?.atividadesPendentes?.dataReferencia && (
-                    <p className="text-xs text-gray-500 mt-1">
-                      Conforme o diário de {format(parseUTCDate(stats.atividadesPendentes.dataReferencia), 'dd/MM/yyyy')}
+              <div className="flex flex-col gap-4 mb-4">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-800">Atividades pendentes</h2>
+                    <p className="text-sm text-gray-500 mt-1">
+                      Período de {formatarIsoBr(dePendencia)} a {formatarIsoBr(atePendencia)}
+                      {profissionalPendencia ? ` · ${profissionalPendencia}` : ''}
                     </p>
-                  )}
-                  <p className="text-xs text-gray-400 mt-1">O PDF lista o que ainda está aberto na semana ou no mês, por pessoa e empresa.</p>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <div className="flex rounded-lg border border-gray-200 overflow-hidden">
-                    {(['semana', 'mes'] as const).map((opcao) => (
-                      <button
-                        key={opcao}
-                        type="button"
-                        onClick={() => setPeriodoPendencia(opcao)}
-                        className={`px-2.5 py-1.5 text-xs font-semibold ${periodoPendencia === opcao ? 'bg-lunardeli-red text-white' : 'bg-white text-gray-600'}`}
-                      >
-                        {opcao === 'semana' ? 'Semana' : 'Mês'}
-                      </button>
-                    ))}
+                    <p className="text-xs text-gray-400 mt-1">A lista e o PDF mostram só o que está aberto nos diários desse período.</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={imprimirPendencias}
-                    disabled={imprimindoPendencias}
-                    className="text-xs font-bold text-lunardeli-red border border-red-200 bg-red-50 hover:bg-red-100 px-2.5 py-1.5 rounded-lg flex items-center gap-1 disabled:opacity-50"
-                  >
-                    <Printer size={12} /> {imprimindoPendencias ? 'Gerando...' : 'Imprimir'}
-                  </button>
-                  {stats?.atividadesPendentes?.rdoId && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => navigate(`/obras/${obraAtiva?.id}/rdos/${stats.atividadesPendentes?.rdoId}`)}
-                      className="text-xs font-bold text-lunardeli-red hover:underline flex items-center gap-0.5"
+                      onClick={imprimirPendencias}
+                      disabled={imprimindoPendencias}
+                      className="text-sm font-bold text-lunardeli-red border border-red-200 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg flex items-center gap-1.5 disabled:opacity-50"
                     >
-                      Abrir diário <ArrowRight size={12} />
+                      <Printer size={16} /> {imprimindoPendencias ? 'Gerando...' : 'Imprimir'}
                     </button>
-                  )}
+                    {listaPendencias?.rdoId && (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/obras/${obraAtiva?.id}/rdos/${listaPendencias.rdoId}`)}
+                        className="text-sm font-bold text-lunardeli-red hover:underline flex items-center gap-0.5"
+                      >
+                        Abrir diário <ArrowRight size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                  <div>
+                    <p className="text-xs font-semibold text-gray-500 mb-1">Atalho</p>
+                    <div className="flex rounded-lg border border-gray-200 overflow-hidden h-11">
+                      {(['semana', 'mes'] as const).map((opcao) => (
+                        <button
+                          key={opcao}
+                          type="button"
+                          onClick={() => aplicarPeriodo(opcao)}
+                          className={`flex-1 px-3 text-sm font-semibold ${periodoPendencia === opcao ? 'bg-lunardeli-red text-white' : 'bg-white text-gray-600'}`}
+                        >
+                          {opcao === 'semana' ? 'Semana' : 'Mês'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">
+                    De
+                    <input
+                      type="date"
+                      value={dePendencia}
+                      onChange={(e) => {
+                        setPeriodoPendencia('livre');
+                        setDePendencia(e.target.value);
+                      }}
+                      className="h-11 px-3 rounded-lg border border-gray-200 text-sm font-medium text-gray-800"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">
+                    Até
+                    <input
+                      type="date"
+                      value={atePendencia}
+                      onChange={(e) => {
+                        setPeriodoPendencia('livre');
+                        setAtePendencia(e.target.value);
+                      }}
+                      className="h-11 px-3 rounded-lg border border-gray-200 text-sm font-medium text-gray-800"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-gray-500">
+                    Profissional
+                    <select
+                      value={profissionalPendencia}
+                      onChange={(e) => setProfissionalPendencia(e.target.value)}
+                      className="h-11 px-3 rounded-lg border border-gray-200 text-sm font-medium text-gray-800 bg-white"
+                    >
+                      <option value="">Todos</option>
+                      {(listaPendencias?.profissionais || []).map((nome) => (
+                        <option key={nome} value={nome}>{nome}</option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
               </div>
-              {!stats?.atividadesPendentes?.grupos?.some((grupo) => grupo.itens.length > 0) ? (
+              {carregandoPendencias ? (
+                <div className="flex flex-col items-center justify-center py-10 text-gray-400">
+                  <Loader2 size={28} className="animate-spin text-lunardeli-red mb-3" />
+                  <p className="text-sm">Carregando pendências do período...</p>
+                </div>
+              ) : !listaPendencias?.grupos?.some((grupo) => grupo.itens.length > 0) ? (
                 <div className="flex flex-col items-center justify-center py-10 text-gray-400">
                   <ClipboardList size={40} className="mb-3 opacity-20" />
-                  <p className="text-sm">Nenhuma atividade pendente no último diário.</p>
+                  <p className="text-sm">Nenhuma atividade pendente neste período.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {[...stats.atividadesPendentes.grupos]
+                  {[...(listaPendencias?.grupos || [])]
                     .sort((a, b) => {
                       const eu = nomeComparavel(user?.nome || '');
                       const peso = (nome: string) => {

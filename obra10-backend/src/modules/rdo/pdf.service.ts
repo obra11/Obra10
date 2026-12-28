@@ -37,6 +37,47 @@ interface DrawCtx {
   pdfDoc: PDFDocument;
 }
 
+function textoPendencia(valor: unknown): string {
+  return String(valor || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pendenciaFinalizada(raw: unknown): boolean {
+  const valor = String(raw || '').toLowerCase();
+  return valor === 'finalizada' || valor === 'executada' || valor === 'concluida' || valor === 'concluída';
+}
+
+function parsePendenciasPdf(raw: unknown): Array<{ descricao: string; responsavel: string; empresa: string }> {
+  const montar = (item: unknown) => {
+    if (typeof item === 'string') {
+      return { descricao: textoPendencia(item), responsavel: '', empresa: '', finalizada: false };
+    }
+    const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    return {
+      descricao: textoPendencia(obj.descricao),
+      responsavel: textoPendencia(obj.responsavel),
+      empresa: textoPendencia(obj.empresa),
+      finalizada: pendenciaFinalizada(obj.status),
+    };
+  };
+
+  let itens: ReturnType<typeof montar>[] = [];
+  if (typeof raw === 'string') {
+    itens = raw
+      .split(/\r?\n/)
+      .map((line) => textoPendencia(line).replace(/^[-*•\d.]+\s*/, '').trim())
+      .filter(Boolean)
+      .map((descricao) => montar(descricao));
+  } else if (Array.isArray(raw)) {
+    itens = raw.map(montar);
+  }
+
+  return itens
+    .filter((item) => item.descricao && !item.finalizada)
+    .map(({ descricao, responsavel, empresa }) => ({ descricao, responsavel, empresa }));
+}
+
 @Injectable()
 export class PdfService {
   private s3Client: S3Client | null = null;
@@ -1340,12 +1381,13 @@ export class PdfService {
     }
   }
 
-  async gerarPdfPendencias(
+  async listarPendencias(
     obraId: string,
     empresaId: string,
     de: string,
     ate: string,
-  ): Promise<Buffer> {
+    responsavel?: string,
+  ) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(de || '') || !/^\d{4}-\d{2}-\d{2}$/.test(ate || '')) {
       throw new BadRequestException('Informe o período com datas válidas.');
     }
@@ -1357,7 +1399,7 @@ export class PdfService {
 
     const obra = await this.prisma.obra.findFirst({
       where: { id: obraId, empresaId, deletedAt: null },
-      select: { nome: true },
+      select: { id: true, nome: true },
     });
     if (!obra) throw new NotFoundException('Obra não encontrada.');
 
@@ -1372,26 +1414,84 @@ export class PdfService {
         ],
       },
       orderBy: [{ dataReferencia: 'desc' }, { updatedAt: 'desc' }],
-      select: { dataReferencia: true, dadosExtras: true },
+      select: { id: true, dataReferencia: true, dadosExtras: true },
     });
 
     const vistas = new Set<string>();
-    const abertas: Array<{ descricao: string; responsavel: string; empresa: string; data: Date }> = [];
+    const abertas: Array<{
+      descricao: string;
+      responsavel: string;
+      empresa: string;
+      data: Date;
+      rdoId: string;
+    }> = [];
     for (const rdo of rdos) {
-      const lista = (rdo.dadosExtras as any)?.atividadesPendentes;
-      if (!Array.isArray(lista)) continue;
+      const extras = rdo.dadosExtras;
+      if (!extras || typeof extras !== 'object') continue;
+      const lista = parsePendenciasPdf(
+        (extras as { atividadesPendentes?: unknown }).atividadesPendentes,
+      );
       for (const item of lista) {
-        const descricao = String(typeof item === 'string' ? item : item?.descricao || '').replace(/\s+/g, ' ').trim();
-        if (!descricao) continue;
-        const responsavel = String(typeof item === 'string' ? '' : item?.responsavel || '').replace(/\s+/g, ' ').trim();
-        const empresa = String(typeof item === 'string' ? '' : item?.empresa || '').replace(/\s+/g, ' ').trim();
-        const chave = `${descricao}|${responsavel}|${empresa}`.toLowerCase();
+        const chave = `${item.descricao}|${item.responsavel}|${item.empresa}`.toLowerCase();
         if (vistas.has(chave)) continue;
         vistas.add(chave);
-        if (String(item?.status || '').toLowerCase() === 'finalizada') continue;
-        abertas.push({ descricao, responsavel, empresa, data: rdo.dataReferencia });
+        abertas.push({
+          ...item,
+          data: rdo.dataReferencia,
+          rdoId: rdo.id,
+        });
       }
     }
+
+    const profissionais = [
+      ...new Set(abertas.map((item) => item.responsavel || 'Sem responsável')),
+    ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    const filtro = textoPendencia(responsavel);
+    const filtradas = filtro
+      ? abertas.filter(
+          (item) =>
+            (item.responsavel || 'Sem responsável').localeCompare(filtro, 'pt-BR', {
+              sensitivity: 'base',
+            }) === 0,
+        )
+      : abertas;
+
+    const gruposMap = new Map<string, { responsavel: string; empresa: string; itens: string[] }>();
+    const ordem: string[] = [];
+    for (const item of filtradas) {
+      const nome = item.responsavel || 'Sem responsável';
+      const chave = `${nome}\n${item.empresa || ''}`;
+      const grupo = gruposMap.get(chave);
+      if (!grupo) {
+        gruposMap.set(chave, { responsavel: nome, empresa: item.empresa, itens: [item.descricao] });
+        ordem.push(chave);
+        continue;
+      }
+      grupo.itens.push(item.descricao);
+    }
+
+    return {
+      obraNome: obra.nome,
+      de,
+      ate,
+      rdoId: filtradas[0]?.rdoId || rdos[0]?.id || null,
+      profissionais,
+      itens: filtradas,
+      grupos: ordem.map((chave) => gruposMap.get(chave)!),
+    };
+  }
+
+  async gerarPdfPendencias(
+    obraId: string,
+    empresaId: string,
+    de: string,
+    ate: string,
+    responsavel?: string,
+  ): Promise<Buffer> {
+    const lista = await this.listarPendencias(obraId, empresaId, de, ate, responsavel);
+    const abertas = lista.itens;
+    const obra = { nome: lista.obraNome };
 
     const pdfDoc = await PDFDocument.create();
     const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -1430,7 +1530,10 @@ export class PdfService {
 
     escrever('Atividades pendentes', 16, bold, LUNARDELI_RED, 22);
     escrever(obra.nome, 11, bold, DARK, 16);
-    escrever(`Período: ${dataBr(de)} a ${dataBr(ate)}`, 10, reg, GRAY, 18);
+    escrever(`Período: ${dataBr(de)} a ${dataBr(ate)}`, 10, reg, GRAY, 16);
+    if (textoPendencia(responsavel)) {
+      escrever(`Profissional: ${textoPendencia(responsavel)}`, 10, reg, GRAY, 18);
+    }
 
     if (abertas.length === 0) {
       escrever('Nenhuma atividade pendente neste período.', 10, reg);

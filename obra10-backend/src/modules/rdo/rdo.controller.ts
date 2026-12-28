@@ -88,10 +88,27 @@ export class RdoController {
     return this.rdoService.findAllByObra(req.headers['x-obra-id'], req.obraRole);
   }
 
+  @Get('pendencias')
+  async listarPendencias(
+    @Query('de') de: string,
+    @Query('ate') ate: string,
+    @Query('responsavel') responsavel: string,
+    @Req() req: any,
+  ) {
+    return this.pdfService.listarPendencias(
+      req.headers['x-obra-id'],
+      req.user.empresaId,
+      de,
+      ate,
+      responsavel,
+    );
+  }
+
   @Get('pendencias/pdf')
   async downloadPendencias(
     @Query('de') de: string,
     @Query('ate') ate: string,
+    @Query('responsavel') responsavel: string,
     @Req() req: any,
     @Res() res: any,
   ) {
@@ -101,6 +118,7 @@ export class RdoController {
       req.user.empresaId,
       de,
       ate,
+      responsavel,
     );
     res.set({
       'Content-Type': 'application/pdf',
